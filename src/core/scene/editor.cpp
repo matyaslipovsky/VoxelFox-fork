@@ -1,5 +1,7 @@
 #include "editor.hpp"
 
+#include "core/readable_files/project_file_handler.hpp"
+
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -127,122 +129,137 @@ namespace {
         return true;
     }
 
-    void setProjectName(ProjectSettings& settings, const std::string& projectName) {
-        for (auto& group : settings.groups) {
-            if (group.name != "Application") {
-                continue;
-            }
-
-            for (auto& settingsField : group.fields) {
-                if (settingsField.field.name == "Project Name") {
-                    settingsField.field.fieldValue = FieldValue { .value = projectName };
-                    return;
-                }
-            }
-        }
-    }
-
+    template<typename T>
     void renderDropdown(
         const char* label,
-        int& value,
-        const std::vector<SettingsField::DropdownOption>& options
+        T& value,
+        const std::vector<FieldValue>& options
     ) {
-        std::string preview = std::format("Unsupported ({})", value);
-        for (const auto& option : options) {
-            if (option.value == value) {
-                preview = option.label;
-                break;
-            }
-        }
+        auto getLabel = [](const T& v) -> std::string {
+            if constexpr (std::is_same_v<T, std::string>)
+                return v;
+            else if constexpr (std::is_same_v<T, bool>)
+                return v ? "True" : "False";
+            else
+                return std::format("{}", v);
+        };
 
-        if (!ImGui::BeginCombo(label, preview.c_str())) {
+        const std::string preview = getLabel(value);
+
+        if (!ImGui::BeginCombo(label, preview.c_str()))
             return;
-        }
 
         for (std::size_t i = 0; i < options.size(); ++i) {
-            const auto& option = options[i];
+            const T* option = std::get_if<T>(&options[i].value);
+
+            if (!option)
+                continue;
+
             ImGui::PushID(static_cast<int>(i));
-            const bool selected = option.value == value;
-            if (ImGui::Selectable(option.label.c_str(), selected)) {
-                value = option.value;
-            }
-            if (selected) {
+
+            const bool selected = value == *option;
+            const std::string optionLabel = getLabel(*option);
+
+            if (ImGui::Selectable(optionLabel.c_str(), selected))
+                value = *option;
+
+            if (selected)
                 ImGui::SetItemDefaultFocus();
-            }
+
             ImGui::PopID();
         }
 
         ImGui::EndCombo();
     }
 
-    void renderField(
-        const std::string& name,
-        FieldValue& field,
-        const bool multilineText = false,
-        const std::vector<SettingsField::DropdownOption>* dropdownOptions = nullptr
-    ) {
-        ImGui::PushID(name.c_str());
-        std::visit([&](auto& value) {
+    void renderField(SettingsDescriptor& descriptor) {
+        ImGui::PushID(descriptor.s_displayName.c_str());
+        std::visit([&](auto& value) -> void {
             using T = std::decay_t<decltype(value)>;
 
-            if constexpr (std::is_same_v<T, int>) {
-                if (dropdownOptions != nullptr && !dropdownOptions->empty()) {
-                    renderDropdown("##value", value, *dropdownOptions);
+            const bool disabled = HasFlag(
+                descriptor.s_flags, SettingsFlags::Disabled
+            );
+
+            const bool readOnly = HasFlag(
+                descriptor.s_flags, SettingsFlags::ReadOnly
+            );
+
+            if (disabled)
+                ImGui::PushItemFlag(ImGuiItemFlags_Disabled, true);
+
+            if (readOnly)
+                ImGui::PushItemFlag(ImGuiItemFlags_ReadOnly, true);
+
+            if constexpr (
+                std::is_same_v<T, int> ||
+                std::is_same_v<T, double> ||
+                std::is_same_v<T, bool>
+            ) {
+                if (!descriptor.s_options.empty()) {
+                    renderDropdown("##value", value, descriptor.s_options);
                 }
                 else {
-                    ImGui::InputInt("##value", &value);
+                    if constexpr (std::is_same_v<T, int>)
+                        ImGui::InputInt("##value", &value);
+                    else if constexpr (std::is_same_v<T, bool>)
+                        ImGui::Checkbox("##value", &value);
+                    else if constexpr (std::is_same_v<T, double>)
+                        ImGui::InputDouble("##value", &value);
                 }
-            }
-            else if constexpr (std::is_same_v<T, bool>) {
-                ImGui::Checkbox("##value", &value);
-            }
-            else if constexpr (std::is_same_v<T, double>) {
-                ImGui::InputDouble("##value", &value);
-            }
-            else if constexpr (std::is_same_v<T, Vec3>) {
+            } else if constexpr (std::is_same_v<T, Vec3>) {
                 double components[] = { value.x, value.y, value.z };
                 if (ImGui::InputScalarN("##value", ImGuiDataType_Double, components, 3)) {
                     value.x = components[0];
                     value.y = components[1];
                     value.z = components[2];
                 }
-            }
-            else if constexpr (std::is_same_v<T, std::string>) {
-                const std::size_t extraCapacity = multilineText ? 4096 : 256;
-                std::vector<char> buffer(value.size() + extraCapacity, '\0');
+            } else if constexpr (std::is_same_v<T, std::string>) {
+                const bool multiline = HasFlag(
+                    descriptor.s_flags, SettingsFlags::Multiline
+                );
+
+                const std::size_t extraCapacity = multiline ? 4096 : 256;
+
+                std::vector<char> buffer(
+                    value.size() + extraCapacity, '\0'
+                );
+
                 value.copy(buffer.data(), value.size());
 
                 bool changed = false;
-                if (multilineText) {
+
+                if (multiline) {
                     const ImVec2 available = ImGui::GetContentRegionAvail();
+
                     changed = ImGui::InputTextMultiline(
                         "##value",
                         buffer.data(),
                         buffer.size(),
-                        ImVec2(available.x, ImGui::GetTextLineHeight() * 8)
+                        ImVec2(
+                            available.x,
+                            ImGui::GetTextLineHeight() * 8
+                        )
                     );
                 }
                 else {
-                    changed = ImGui::InputText("##value", buffer.data(), buffer.size());
+                    changed = ImGui::InputText(
+                        "##value",
+                        buffer.data(),
+                        buffer.size()
+                    );
                 }
 
-                if (changed) {
+                if (changed)
                     value = buffer.data();
-                }
             }
-            else if constexpr (std::is_same_v<T, FieldValue::Array>) {
-                if (ImGui::TreeNode("##array")) {
-                    for (std::size_t i = 0; i < value.size(); ++i) {
-                        renderField("[" + std::to_string(i) + "]", value[i]);
-                    }
+        }, descriptor.s_value.value);
 
-                    ImGui::TreePop();
-                }
-            }
-        }, field.value);
-
+        ImGui::PopItemFlag();
         ImGui::PopID();
     }
+
+    void loadProjectFile(const std::string& filePath) {}
 }
 
 Editor::Editor(
@@ -459,7 +476,7 @@ void Editor::renderProjectHub() {
 }
 
 void Editor::loadProject(const std::string& filePath) {
-    m_projectFileHandler.load(filePath);
+    loadProjectFile(filePath);
     readProjectSettings(m_projectFile, m_projectSettings);
     m_activeProjectPath = filePath;
 

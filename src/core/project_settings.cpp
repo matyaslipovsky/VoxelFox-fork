@@ -1,6 +1,7 @@
 #include "project_settings.hpp"
 
 #include <algorithm>
+#include <any>
 
 #include "util/util.hpp"
 
@@ -41,7 +42,7 @@ namespace ProjectSettings {
             runtimeRegistry.push_back(_descriptor);
             descriptor = &runtimeRegistry.back();
         }
-        else if (descriptor->s_value.type() != _descriptor.s_value.type()) {
+        else if (typeid(descriptor->s_value.value) != typeid(_descriptor.s_value.value)) {
             Util::Log::warning("Type mismatch when setting: " + registryName);
             return;
         }
@@ -49,6 +50,6 @@ namespace ProjectSettings {
             descriptor->s_value = _descriptor.s_value;
         }
 
-        engineBus.emit(descriptor->s_registryName, SettingsChangedEvent(descriptor->s_value));
+        engineBus.emit(descriptor->s_registryName, SettingsChangedEvent(descriptor->s_registryName));
     }
 }
