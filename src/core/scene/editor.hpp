@@ -18,10 +18,18 @@ class LuaScript;
 
 class Editor : public Environment {
 private:
+    enum class ImportType {
+        Model
+    };
+
     std::vector<std::unique_ptr<LuaScript> > m_editorScripts;
     ProjectFileHandler m_projectFileHandler { ProjectFile { .file = Util::File("project.vfp") } } ;
     std::filesystem::path m_activeProjectPath;
     std::filesystem::path m_activeProjectRoot;
+
+    ImportType m_importType = ImportType::Model;
+    std::string m_importObjectPath;
+    std::string m_importMaterialPath;
 
     ResourceManager m_iconResourceManager;
     std::unordered_map<std::string, ResourceID> m_iconTextureIDs;
@@ -33,8 +41,9 @@ private:
 
     bool m_showProjectSettings = false;
     bool m_showEngineSettings = false;
-
     bool m_showProjectHub = true;
+    bool m_showImportManager = false;
+
     std::string m_projectHubFolder;
     std::string m_projectHubName = "New Game Project";
     std::string m_projectHubError;
@@ -65,6 +74,8 @@ public:
     void loadProject(const std::string &filePath);
 
 protected:
+    void renderImportManagerWindow();
+
     void renderUi() override;
 
     // Methods for rendering specific windows

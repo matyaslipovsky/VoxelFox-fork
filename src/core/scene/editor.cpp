@@ -86,6 +86,38 @@ namespace {
         return true;
     }
 
+    void renderImportFilePath(
+        const char* label,
+        std::string& path,
+        std::unordered_map<std::string, std::vector<char>>& buffers,
+        const std::string& key,
+        const char* dialogTitle,
+        const char* filter,
+        const char* filterDescription
+    ) {
+        ImGui::PushID(key.c_str());
+        ImGui::TextUnformatted(label);
+        ImGui::SetNextItemWidth(-100.0f);
+        inputString("##path", path, buffers, key);
+        ImGui::SameLine();
+
+        if (ImGui::Button("Browse...")) {
+            const char* filters[] = { filter };
+            const char* selectedPath = tinyfd_openFileDialog(
+                dialogTitle,
+                path.c_str(),
+                1,
+                filters,
+                filterDescription,
+                0
+            );
+            if (selectedPath)
+                path = selectedPath;
+        }
+
+        ImGui::PopID();
+    }
+
     template<typename T>
     void renderDropdown(
         const char *label,
@@ -744,6 +776,51 @@ void Editor::renderProjectHub() {
     ImGui::End();
 }
 
+void Editor::renderImportManagerWindow() {
+    if (!ImGui::Begin("Import Manager", &m_showImportManager)) {
+        ImGui::End();
+        return;
+    }
+
+    const char* selectedType = "Model";
+    if (ImGui::BeginCombo("Import type", selectedType)) {
+        const bool selected = m_importType == ImportType::Model;
+        if (ImGui::Selectable("Model", selected))
+            m_importType = ImportType::Model;
+        if (selected)
+            ImGui::SetItemDefaultFocus();
+        ImGui::EndCombo();
+    }
+
+    switch (m_importType) {
+        case ImportType::Model:
+            ImGui::Separator();
+            ImGui::TextUnformatted("Model files");
+            renderImportFilePath(
+                "OBJ path",
+                m_importObjectPath,
+                m_textInputBuffers,
+                "import.obj",
+                "Select OBJ model",
+                "*.obj",
+                "Wavefront OBJ model"
+            );
+            renderImportFilePath(
+                "MTL path (optional)",
+                m_importMaterialPath,
+                m_textInputBuffers,
+                "import.mtl",
+                "Select MTL material file",
+                "*.mtl",
+                "Wavefront MTL material file"
+            );
+            ImGui::TextDisabled("Leave the MTL path blank to use the mtllib entry in the OBJ file.");
+            break;
+    }
+
+    ImGui::End();
+}
+
 void Editor::loadProject(const std::string &filePath) {
     const std::filesystem::path projectFilePath = std::filesystem::absolute(filePath).lexically_normal();
     ProjectFileHandler loaded{ProjectFile{.file = Util::File(projectFilePath)}};
@@ -772,6 +849,9 @@ void Editor::renderUi() {
 
     if (this->m_showEngineSettings)
         this->renderEngineSettingsWindow();
+
+    if (this->m_showImportManager)
+        this->renderImportManagerWindow();
 
     if (ImGui::BeginMainMenuBar()) {
         if (ImGui::BeginMenu("File")) {
@@ -803,6 +883,10 @@ void Editor::renderUi() {
                         reportPlaytestError(error);
                     }
                 }
+            }
+
+            if (ImGui::MenuItem("Import Manager")) {
+                this->m_showImportManager = true;
             }
 
             if (ImGui::MenuItem("Project Hub")) {
