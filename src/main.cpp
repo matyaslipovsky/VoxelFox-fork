@@ -6,16 +6,15 @@
 #include <string_view>
 #include <utility>
 
+#include "core/engine_settings.hpp"
 #include "core/camera/camera.hpp"
 #include "core/input/input_system.hpp"
-#include "core/project_settings.hpp"
 #include "core/renderer/renderer.hpp"
 #include "core/scene/environment.hpp"
 #include "core/window/window.hpp"
 #include "core/scene/scene_manager.hpp"
 #include "core/scene/editor.hpp"
 #include "core/util/util.hpp"
-#include "scene/demo_scene.hpp"
 
 namespace {
     struct CommandLineOptions {
@@ -37,7 +36,7 @@ namespace {
             }
             else if (argument == "--project") {
                 if (options.projectPath.has_value() || i + 1 >= argc) {
-                    throw std::invalid_argument("--project requires exactly one project file path");
+                    throw std::invalid_argument("--project requires exactly one project root path");
                 }
                 options.projectPath = std::filesystem::path(argv[++i]);
             }
@@ -52,19 +51,6 @@ namespace {
 
         return options;
     }
-
-    WindowDisplayMode toWindowDisplayMode(const ProjectDisplayMode displayMode) {
-        switch (displayMode) {
-            case ProjectDisplayMode::Maximized:
-                return WindowDisplayMode::Maximized;
-            case ProjectDisplayMode::Windowed:
-                return WindowDisplayMode::Windowed;
-            case ProjectDisplayMode::Fullscreen:
-                return WindowDisplayMode::Fullscreen;
-        }
-
-        throw std::logic_error("Invalid project display mode");
-    }
 }
 
 int main(const int argc, char* argv[]) {
@@ -74,55 +60,60 @@ int main(const int argc, char* argv[]) {
     }
     catch (const std::exception& error) {
         Util::Log::error(std::format(
-            "{}\nUsage: voxelfox.exe [--editor|--playback|--export] [--project <project.vfp>]",
+            "{}\n Usage: voxelfox.exe [--editor|--playback|--export] [--project <project-root>]",
             error.what()
         ));
         return 1;
     }
 
-    std::optional<RuntimeProjectSettings> runtimeSettings;
-    if (options.projectPath.has_value()) {
-        try {
-            runtimeSettings = loadRuntimeProjectSettings(*options.projectPath);
-        }
-        catch (const std::exception& error) {
-            Util::Log::error(std::format("Failed to load runtime project settings: {}", error.what()));
-            return 1;
-        }
+    // To make sure the dir exists
+    Util::Directory dir { Util::getAPPDATADir() };
+
+    if (!std::filesystem::exists(Util::getAPPDATADir() / "editor.cfg")) {
+        Util::File f = dir.file("editor.cfg");
+        f.writeText("# VoxelFox engine settings");
     }
 
+    EngineSettings::loadEngineSettings(Util::getAPPDATADir() / "editor.cfg");
+
+    if (options.projectPath.has_value()) {
+        Util::Log::log(std::format("Project root path: {}", options.projectPath.value().string()));
+    }
+
+    if (options.mode != "--editor" && options.projectPath.has_value()) {
+        ProjectSettings::loadProjectSettings(options.projectPath.value() / "project.vfp");
+    }
+
+    // Default editor settings
     WindowSettings settings {
         .width = 1920,
         .height = 1080,
         .title = "VoxelFox",
         .vsync = VSync::VSyncEnabled,
         .displayMode = WindowDisplayMode::Maximized,
-        .msaaSamples = 2,
+        .msaaSamples = 0,
     };
 
-    if (runtimeSettings.has_value()) {
-        settings.title = runtimeSettings->applicationName.c_str();
-        settings.displayMode = toWindowDisplayMode(runtimeSettings->displayMode);
-        if (runtimeSettings->displayMode == ProjectDisplayMode::Windowed) {
-            settings.width = runtimeSettings->resolutionWidth;
-            settings.height = runtimeSettings->resolutionHeight;
+    settings.msaaSamples = EngineSettings::get<int>("eng/window.msaa").value_or(settings.msaaSamples);
+
+    if (options.mode != "--editor" && options.projectPath.has_value()) {
+        settings.width = ProjectSettings::get<int>("prs/window.width").value_or(settings.width);
+        settings.height = ProjectSettings::get<int>("prs/window.height").value_or(settings.height);
+        settings.msaaSamples = ProjectSettings::get<int>("prs/window.msaa").value_or(settings.msaaSamples);
+
+        const auto windowMode = ProjectSettings::get<std::string>("prs/window.mode");
+        if (windowMode == "Windowed") {
+            settings.displayMode = WindowDisplayMode::Windowed;
         }
-        settings.vsync = runtimeSettings->vsyncEnabled
-            ? VSync::VSyncEnabled
-            : VSync::VSyncDisabled;
-        settings.msaaSamples = runtimeSettings->msaaSamples;
+        else if (windowMode == "Fullscreen") {
+            settings.displayMode = WindowDisplayMode::Fullscreen;
+        }
+        else if (windowMode == "Borderless") {
+            settings.displayMode = WindowDisplayMode::Borderless;
+        }
     }
 
     Window window(settings);
-    if (runtimeSettings.has_value()) {
-        const Vec3 color = runtimeSettings->screenClearColor;
-        glClearColor(
-            static_cast<GLfloat>(color.x),
-            static_cast<GLfloat>(color.y),
-            static_cast<GLfloat>(color.z),
-            1.0f
-        );
-    }
 
     Camera camera;
 
@@ -150,11 +141,21 @@ int main(const int argc, char* argv[]) {
         });
     }
 
-    auto scene = createDemoScene();
-    if (!scene)
+    Util::Log::log("D1");
+
+    auto scene = std::make_unique<Scene>();
+    Util::Log::log("D2");
+
+    if (!scene) {
+        Util::Log::log("D3");
         return 1;
+    }
+
+    Util::Log::log("D4");
 
     currentEnvironment->setScene(std::move(scene));
+
+    Util::Log::log("D5");
 
     double lastTime = glfwGetTime();
 

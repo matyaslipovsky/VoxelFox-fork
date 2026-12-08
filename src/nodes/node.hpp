@@ -16,6 +16,8 @@ private:
     std::vector<std::string> m_scriptFlags_;
     bool m_scriptPending_ = false;
 
+    bool m_visible = true;
+
     LoadScriptResult activatePendingScript();
 
 public:
@@ -38,9 +40,21 @@ public:
         }
     }
 
+    void setVisible(const bool value) {
+        this->m_visible = value;
+    }
+
     void addChild(std::unique_ptr<Node> child);
     void removeChild(const Node* child);
-    
+
+    [[nodiscard]] bool hasChildren() const {
+        return !this->m_children.empty();
+    }
+
+    [[nodiscard]] bool isVisible() const {
+        return m_visible;
+    }
+
     LoadScriptResult setScript(const char* path, const std::vector<std::string>& flags);
 
     [[nodiscard]] Node* getChild(const std::string& childName) const;

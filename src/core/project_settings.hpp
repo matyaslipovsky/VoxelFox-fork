@@ -1,26 +1,14 @@
 #pragma once
 
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 #include <cstdint>
 
-#include "readable_files/voxelfox_file_handler.hpp"
+#include "file_system/voxelfox_file_handler.hpp"
 #include "util/event_bus.hpp"
-
-//
-// // Read
-// int msaa = ProjectSettings::get<int>(
-//     "rendering/anti_aliasing/msaa"
-// );
-//
-// // Modify
-// ProjectSettings::set(
-//     "rendering/anti_aliasing/msaa",
-//     8
-// );
-//
 
 enum class SettingsFlags : uint32_t {
     None      = 0,
@@ -94,15 +82,27 @@ struct SettingsChangedEvent : Util::Event {
     explicit SettingsChangedEvent(const std::string& registryName) : e_registryName(registryName) {}
 };
 
+struct PrefixGroupSettingsChangedEvent : Util::Event {
+    const std::string& e_registryName;
+
+    explicit PrefixGroupSettingsChangedEvent(const std::string& registryName) : e_registryName(registryName) {}
+};
+
 inline Util::EventBus engineBus {};
 
-inline std::vector<SettingsDescriptor> runtimeRegistry {};
+inline std::vector<SettingsDescriptor> projectRuntimeRegistry {};
 
 namespace ProjectSettings {
     template<typename T>
     std::optional<T> get(const std::string& registryName);
 
+    std::string getPrefix(const std::string& registryName);
+
+    std::vector<SettingsDescriptor*> getByPrefix(const std::string& prefix);
+
     void set(const std::string& registryName, const SettingsDescriptor& _descriptor);
+
+    void loadProjectSettings(const std::filesystem::path& filepath);
 }
 
 struct SettingsRegistrar {
@@ -131,7 +131,7 @@ struct SettingsRegistrar {
 #define CONCAT_IMPL(a, b) a##b
 #define CONCAT(a, b) CONCAT_IMPL(a, b)
 
-#define SETTINGS(registry, section, display, flags, defaultValue, ...) \
+#define PROJECT_SETTINGS(registry, section, display, flags, defaultValue, ...) \
     static SettingsRegistrar CONCAT(settings_, __LINE__)( \
         registry, section, display, flags, defaultValue __VA_OPT__(,) __VA_ARGS__ \
     )
@@ -140,16 +140,25 @@ struct SettingsRegistrar {
 //
 // prs = project settings
 
-SETTINGS("prs/window.width", "Graphics", "Window Width",
+PROJECT_SETTINGS("prs/window.width", "Graphics", "Window Width",
     SettingsFlags::None, 1920
 );
 
-SETTINGS("prs/editor.description", "Editor", "Description",
+PROJECT_SETTINGS("prs/window.height", "Graphics", "Window Height",
+    SettingsFlags::None, 1080
+);
+
+PROJECT_SETTINGS("prs/editor.description", "Editor", "Description",
     SettingsFlags::Multiline | SettingsFlags::ReadOnly,
     std::string("Some description")
 );
 
-SETTINGS("prs/window.mode", "Graphics", "Window Mode",
+PROJECT_SETTINGS("prs/window.msaa", "Graphics", "MSAA Samples",
+    SettingsFlags::None, 0,
+    0, 1, 2, 4, 8, 16
+);
+
+PROJECT_SETTINGS("prs/window.mode", "Graphics", "Window Mode",
     SettingsFlags::None,
     "Windowed",
     "Windowed", "Fullscreen", "Borderless"

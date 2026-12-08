@@ -1,6 +1,8 @@
 #pragma once
 
 #include <memory>
+#include <string>
+#include <variant>
 #include <vector>
 #include "../../nodes/node.hpp"
 #include "../lighting/lighting.hpp"
@@ -8,6 +10,20 @@
 #include "core/resources/resource_manager.hpp"
 #include "core/util/util.hpp"
 #include "core/util/event_bus.hpp"
+
+struct NodeDeleteRequest {
+    std::int64_t id;
+};
+
+struct NodeRenameRequest {
+    std::int64_t id;
+    std::string name;
+};
+
+using NodeRequest = std::variant<
+    NodeDeleteRequest,
+    NodeRenameRequest
+>;
 
 class Scene {
 private:
@@ -17,6 +33,8 @@ private:
     Lighting m_lighting;
     std::vector<UIElement> m_uiElements;
     ResourceManager m_resourceManager;
+
+    std::vector<NodeRequest> m_nodeRequests;
 
 public:
     Scene();
@@ -30,6 +48,12 @@ public:
         }
     }
 
+    void requestNodeAction(const NodeRequest request) {
+        m_nodeRequests.push_back(request);
+    }
+
+    void processNodeRequests();
+
     Node* getRoot() const { return this->m_root.get(); }
     LuaEngine& lua() { return m_lua_; }
     Util::EventBus& eventBus() { return m_eventBus_; }
@@ -41,14 +65,12 @@ public:
     [[nodiscard]] const std::vector<UIElement>& getUIElements() const;
 
     virtual void update(const float dt) {
-        this->onUpdate(dt);
         this->m_lua_.runUpdate(dt);
     }
 
-    void ready() {
+    void ready() const {
         Util::Log::log("Scene ready");
 
-        this->onReady();
         this->m_lua_.runReady();
     }
 
@@ -67,8 +89,4 @@ public:
     const Lighting& getLighting() const {
         return this->m_lighting;
     }
-
-protected:
-    virtual void onReady() {}
-    virtual void onUpdate(float dt) {}
 };

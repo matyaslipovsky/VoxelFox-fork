@@ -3,10 +3,14 @@
 #include <cstdio>
 #include <stdexcept>
 
+#include "core/engine_settings.hpp"
+#include "core/project_settings.hpp"
+
 Window::Window(const WindowSettings &settings)
     : m_callbackContext {.window = this, .inputSystem = nullptr },
       m_width(settings.width),
       m_height(settings.height) {
+
     if (!glfwInit())
         throw std::runtime_error("Failed to initialize GLFW");
 
@@ -15,6 +19,8 @@ Window::Window(const WindowSettings &settings)
     });
 
     GLFWmonitor* monitor = nullptr;
+    int borderlessX = 0;
+    int borderlessY = 0;
     if (settings.displayMode == WindowDisplayMode::Fullscreen) {
         monitor = glfwGetPrimaryMonitor();
         const GLFWvidmode* mode = monitor == nullptr ? nullptr : glfwGetVideoMode(monitor);
@@ -24,7 +30,21 @@ Window::Window(const WindowSettings &settings)
         }
         m_width = mode->width;
         m_height = mode->height;
+
         glfwWindowHint(GLFW_REFRESH_RATE, mode->refreshRate);
+    }
+    else if (settings.displayMode == WindowDisplayMode::Borderless) {
+        GLFWmonitor* primaryMonitor = glfwGetPrimaryMonitor();
+        const GLFWvidmode* mode = primaryMonitor == nullptr ? nullptr : glfwGetVideoMode(primaryMonitor);
+        if (mode == nullptr) {
+            glfwTerminate();
+            throw std::runtime_error("Could not determine the primary monitor's video mode");
+        }
+
+        m_width = mode->width;
+        m_height = mode->height;
+        glfwGetMonitorPos(primaryMonitor, &borderlessX, &borderlessY);
+        glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
     }
     else if (settings.displayMode == WindowDisplayMode::Windowed) {
         if (settings.width <= 0 || settings.height <= 0) {
@@ -53,6 +73,9 @@ Window::Window(const WindowSettings &settings)
     if (settings.displayMode == WindowDisplayMode::Maximized) {
         glfwMaximizeWindow(this->m_handle);
     }
+    else if (settings.displayMode == WindowDisplayMode::Borderless) {
+        glfwSetWindowPos(this->m_handle, borderlessX, borderlessY);
+    }
 
     if (!gladLoadGL())
         throw std::runtime_error("Failed to init glad");
@@ -67,8 +90,10 @@ Window::Window(const WindowSettings &settings)
     glEnable(GL_DEPTH_TEST);
 
     // V-Sync
-    glfwSwapInterval(static_cast<int>(settings.vsync));
+    const bool vsync = EngineSettings::get<bool>("eng/window.vsync")
+    .value_or(settings.vsync == VSync::VSyncEnabled);
 
+    glfwSwapInterval(vsync ? 1 : 0);
     // Window resize handling
     glfwSetWindowUserPointer(this->m_handle, &m_callbackContext);
     glfwSetFramebufferSizeCallback(this->m_handle, Window::framebufferSizeCallback);
@@ -103,7 +128,7 @@ void Window::framebufferSizeCallback(GLFWwindow* window, int width, int height) 
     context->window->windowResize(width, height);
 }
 
-void Window::windowResize(int width, int height) {
+void Window::windowResize(const int width, const int height) {
     this->m_width = width;
     this->m_height = height;
 

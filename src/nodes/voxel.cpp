@@ -56,9 +56,10 @@ void Voxel::onTreeEnter(Scene *newScene) {
         return;
 
     const MeshData data = buildMeshData();
-    MeshResourceLoadInfo loadInfo;
-    loadInfo.meshData = &data;
-    if (auto resource = newScene->getResourceManager().load<MeshResource>(loadInfo))
+    if (const auto resource = newScene->getResourceManager().create<MeshResource>(
+        [&data](MeshResource& meshResource) {
+            return meshResource.setup(data);
+        }))
         setMesh(resource->getID());
 }
 
@@ -67,12 +68,12 @@ Voxel::~Voxel() = default;
 MeshData Voxel::buildMeshData() const {
     MeshData data;
 
-    data.vertices.reserve(kVertexCount);
-    data.indices.assign(std::begin(kIndicesData), std::end(kIndicesData));
+    data.s_vertices.reserve(kVertexCount);
+    data.s_indices.assign(std::begin(kIndicesData), std::end(kIndicesData));
 
     for (int face = 0; face < kFaces; ++face) {
         for (int i = 0; i < kVerticesPerFace; ++i) {
-            data.vertices.emplace_back(
+            data.s_vertices.emplace_back(
                 m_size * kCubeCorners[face][i],
                 kCubeNormals[face],
                 kUvData[i],
@@ -97,9 +98,10 @@ void Voxel::setSize(const float size) {
             }
         }
 
-        MeshResourceLoadInfo loadInfo;
-        loadInfo.meshData = &data;
-        if (auto resource = scene->getResourceManager().load<MeshResource>(loadInfo))
+        if (auto resource = scene->getResourceManager().create<MeshResource>(
+            [&data](MeshResource& meshResource) {
+                return meshResource.setup(data);
+            }))
             setMesh(resource->getID());
     }
 }

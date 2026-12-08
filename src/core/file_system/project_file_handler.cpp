@@ -2,14 +2,14 @@
 
 #include <utility>
 
-#include "core/readable_files/voxelfox_file_handler.hpp"
+#include "core/file_system/voxelfox_file_handler.hpp"
 
-ProjectFileHandler::ProjectFileHandler(ProjectFile& projectFile)
-    : m_projectFile(projectFile) {
+ProjectFileHandler::ProjectFileHandler(ProjectFile projectFile)
+    : m_projectFile(std::move(projectFile)) {
 }
 
-ProjectFile& ProjectFileHandler::getEnv() const {
-    return m_projectFile;
+ProjectFileEnvironment ProjectFileHandler::getEnv() const {
+    return m_projectFile.environment;
 }
 
 void ProjectFileHandler::load() const {
@@ -35,21 +35,26 @@ void ProjectFileHandler::load() const {
     m_projectFile.environment = std::move(environment);
 }
 
-void ProjectFileHandler::load(const std::filesystem::path& filePath) const {
+void ProjectFileHandler::setEnvironment(ProjectFileEnvironment env) {
+    this->m_projectFile.environment = std::move(env);
+}
+
+void ProjectFileHandler::load(const std::filesystem::path& filePath) {
     ProjectFile pendingProject {
         .file = Util::File(filePath),
         .environment = {}
     };
     ProjectFileHandler pendingHandler { pendingProject };
     pendingHandler.load();
+    pendingProject.environment = pendingHandler.getEnv();
     m_projectFile = std::move(pendingProject);
 }
 
-void ProjectFileHandler::addSection(const std::string& sectionName) const {
+void ProjectFileHandler::addSection(const std::string& sectionName) {
     m_projectFile.environment.try_emplace(sectionName);
 }
 
-void ProjectFileHandler::removeSection(const std::string& sectionName) const {
+void ProjectFileHandler::removeSection(const std::string& sectionName) {
     m_projectFile.environment.erase(sectionName);
 }
 
@@ -57,7 +62,7 @@ void ProjectFileHandler::addVariable(
     const std::string& sectionName,
     const std::string& variableName,
     const VariableValue& value
-) const {
+) {
     const auto section = m_projectFile.environment.find(sectionName);
     if (section == m_projectFile.environment.end()) return;
 
@@ -67,7 +72,7 @@ void ProjectFileHandler::addVariable(
 void ProjectFileHandler::removeVariable(
     const std::string& sectionName,
     const std::string& variableName
-) const {
+) {
     const auto section = m_projectFile.environment.find(sectionName);
     if (section == m_projectFile.environment.end()) return;
 

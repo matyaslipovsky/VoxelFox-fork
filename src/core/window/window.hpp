@@ -4,14 +4,15 @@
 #include <GLFW/glfw3.h>
 
 enum class VSync {
-    VSyncEnabled = 1,
-    VSyncDisabled = 0,
+    VSyncEnabled = true,
+    VSyncDisabled = false,
 };
 
 enum class WindowDisplayMode {
     Windowed,
     Maximized,
-    Fullscreen
+    Fullscreen,
+    Borderless
 };
 
 class Window;

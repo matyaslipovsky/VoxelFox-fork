@@ -4,7 +4,7 @@ CXXFLAGS   = -std=c++20 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Wformat=
 CFLAGS     = -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Wformat=2 -MMD -MP
 THIRDPARTY_CFLAGS = -std=c11 -MMD -MP
 THIRDPARTY_CXXFLAGS = -std=c++20 -MMD -MP
-INCLUDES   = -Isrc -isystem thirdparty -isystem thirdparty/glad -isystem thirdparty/GLFW -isystem thirdparty/glm -isystem thirdparty/tinyfiledialogs -isystem thirdparty/lua -isystem thirdparty/imgui
+INCLUDES   = -Isrc -isystem thirdparty -isystem thirdparty/glad -isystem thirdparty/GLFW -isystem thirdparty/glm -isystem thirdparty/tinyfiledialogs -isystem thirdparty/lua -isystem thirdparty/imgui -isystem thirdparty/stbi
 LDFLAGS    = -Lthirdparty
 LDLIBS     = -lglfw3dll -lopengl32 -lgdi32 -lole32 -lcomdlg32
 STATIC_RUNTIME_FLAGS = -static-libgcc -static-libstdc++
@@ -44,7 +44,8 @@ RUNNER     ?=
 SRCS = \
 	src/main.cpp \
 	src/core/project_settings.cpp \
-	src/scene/demo_scene.cpp \
+	src/core/engine_settings.cpp \
+	src/core/platform/windows/playtest_launcher.cpp \
 	src/core/scene/scene_manager.cpp \
 	src/core/scene/scene.cpp \
 	src/core/scene/editor.cpp \
@@ -55,7 +56,9 @@ SRCS = \
 	src/core/renderer/buffer.cpp \
 	src/core/renderer/vertex_array.cpp \
 	src/core/resources/resource_manager.cpp \
+	src/core/resources/resource_directories.cpp \
 	src/core/resources/resource_types/mesh_resource.cpp \
+	src/core/resources/resource_types/texture_resource.cpp \
 	src/core/renderer/mesh/mesh_renderer.cpp \
     src/core/renderer/frame_data_collector.cpp \
     src/core/renderer/renderer.cpp \
@@ -87,9 +90,10 @@ SRCS = \
 	src/core/gui/ui_builder.cpp \
 	src/core/gui/ui_layout.cpp \
 	src/core/gui/ui_renderer.cpp \
-	src/core/readable_files/project_file_handler.cpp \
-	src/core/readable_files/voxelfox_file_handler.cpp \
-	src/core/readable_files/scene_file_handler.cpp \
+	src/core/file_system/project_file_handler.cpp \
+	src/core/file_system/voxelfox_file_handler.cpp \
+	src/core/file_system/scene_file_handler.cpp \
+	src/core/file_system/file_system_filtering.cpp \
 
 OBJS = $(SRCS:src/%.cpp=$(OBJDIR)/%.o)
 
@@ -109,7 +113,9 @@ TEST_SRCS = \
 	tests/test_project_settings.cpp \
 	tests/test_voxelfox_file_handler.cpp \
 	tests/test_resource_manager.cpp \
+	tests/test_resource_directories.cpp \
 	tests/test_scene_file_handler.cpp \
+	tests/test_fs_filtering.cpp \
 
 
 TEST_OBJS = $(TEST_SRCS:tests/%.cpp=$(OBJDIR)/%.o)
